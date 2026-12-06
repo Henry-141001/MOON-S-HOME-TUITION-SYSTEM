@@ -1,6 +1,7 @@
 // Status Yuran views — ADMIN ONLY (used on the admin dashboard and the Status Yuran page).
 import { CheckCircle2, Clock, AlertTriangle } from "lucide-react";
 import { EmptyState, Table, cn, td, th } from "@/components/ui";
+import { FeeDayEditor } from "@/components/fee-day-editor";
 import { FeeStatusSelect } from "@/components/fee-status-select";
 import { setFeeStatus } from "@/app/admin/_actions/fees";
 import { PAYMENT_LABELS } from "@/lib/constants";
@@ -9,12 +10,13 @@ import { formatRM, type MonthFees } from "@/lib/fees";
 /** Totals at the top: Jumlah Sudah Bayar / Belum Bayar / Tertunggak. */
 export function FeeSummaryCards({ summary }: { summary: MonthFees["summary"] }) {
   const items = [
+    { key: "EXEMPT" as const, title: "Terkecuali Yuran", Icon: CheckCircle2, tone: "border-navy-200 bg-navy-50 text-navy-800" },
     { key: "PAID" as const, title: "Jumlah Sudah Bayar", Icon: CheckCircle2, tone: "border-success-ring bg-success-soft text-success-ink" },
     { key: "UNPAID" as const, title: "Jumlah Belum Bayar", Icon: Clock, tone: "border-amber-ink/20 bg-amber-soft text-amber-ink" },
     { key: "OVERDUE" as const, title: "Jumlah Tertunggak", Icon: AlertTriangle, tone: "border-rose-ink/20 bg-rose-soft text-rose-ink" },
   ];
   return (
-    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
       {items.map(({ key, title, Icon, tone }) => (
         <div key={key} className={cn("rounded-2xl border px-4 py-3.5", tone)}>
           <p className="flex items-center gap-1.5 text-[13px] font-medium">
@@ -52,12 +54,13 @@ export function FeeTable({ fees }: { fees: MonthFees }) {
               </p>
             </td>
             <td className={cn(td, "whitespace-nowrap")}>
-              Hadir {r.attended}/{r.marked} kelas
+              {r.attended} kelas · {Number(r.hours.toFixed(2))} jam
+              {r.days.some(d => !d.manual && d.hours === 0) && <span className="block text-xs text-amber-ink">Semak jam kelas tanpa jadual</span>}
             </td>
             <td className={cn(td, "whitespace-nowrap")}>
               <span className="font-semibold">{formatRM(r.amount)}</span>
               <span className="block text-xs text-muted">
-                {r.attended} × {formatRM(fees.ratePerClass)}
+                {r.status === "EXEMPT" ? "Dikecualikan bulan ini" : r.days.some(d => d.amount !== null) ? "Termasuk pelarasan harian" : `${formatRM(fees.ratePerClass)} sejam`}
               </span>
               {r.owedSincePaid > 0 && (
                 <span className="mt-1 block max-w-56 whitespace-normal text-xs text-amber-ink">
@@ -66,6 +69,7 @@ export function FeeTable({ fees }: { fees: MonthFees }) {
               )}
             </td>
             <td className={td}>
+              <FeeDayEditor month={fees.month} row={r} />
               <FeeStatusSelect
                 action={setFeeStatus.bind(null, r.studentId, fees.month)}
                 status={r.status}

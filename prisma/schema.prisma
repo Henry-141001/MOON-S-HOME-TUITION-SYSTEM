@@ -150,6 +150,7 @@ model Student {
   photo          StudentPhoto?
   subjects       StudentSubject[]
   parents        ParentStudent[]
+  feeDays        FeeDay[]
   attendance     Attendance[]
   tuitionResults TuitionResult[]
   comments       TeacherComment[]
@@ -198,6 +199,7 @@ model Subject {
   students      StudentSubject[]
   tuitionExams  TuitionExamination[]
   schoolResults SchoolResult[]
+  pdpSection    PdpSection?
   sessions      TuitionSessionSubject[]
 
   @@map("subjects")
@@ -223,6 +225,8 @@ model Attendance {
   date         DateTime         @db.Date
   status       AttendanceStatus
   note         String?
+  feeClasses   Int?
+  feeMinutes   Int? // Duration captured when marked present.
   recordedById String
   createdAt    DateTime         @default(now())
   updatedAt    DateTime         @updatedAt
@@ -513,6 +517,7 @@ model Notification {
 enum PaymentStatus {
   PAID // Sudah Bayar
   UNPAID // Belum Bayar
+  EXEMPT
   OVERDUE // Tertunggak
 }
 
@@ -555,4 +560,34 @@ model AppSetting {
   updatedAt  DateTime @updatedAt
 
   @@map("app_settings")
+}
+
+model FeeDay {
+  studentId String
+  date DateTime @db.Date
+  classes Int
+  hours Float
+  amount Float?
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  @@id([studentId,date])
+  @@map("fee_days")
+}
+
+model PdpSection {
+  subjectId String @id
+  subject Subject @relation(fields: [subjectId], references: [id], onDelete: Restrict)
+  materials PdpMaterial[]
+  @@map("pdp_sections")
+}
+
+model PdpMaterial {
+  id String @id @default(cuid())
+  subjectId String
+  section PdpSection @relation(fields: [subjectId], references: [subjectId], onDelete: Restrict)
+  kind String
+  title String
+  content Bytes
+  createdAt DateTime @default(now())
+  @@index([subjectId])
+  @@map("pdp_materials")
 }

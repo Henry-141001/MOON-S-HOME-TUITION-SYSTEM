@@ -3,16 +3,6 @@ import { prisma } from "@/lib/prisma";
 import { monthBounds, parseISODate } from "@/lib/dates";
 import { DEFAULT_FEE_PER_CLASS, type PaymentStatusValue } from "@/lib/constants";
 
-/**
- * Status Yuran — ADMIN ONLY. Callers must check requireAdminView / requireAdmin first.
- *
- * The fee is never typed in: it is worked out from attendance every time.
- *   fee = (classes marked "Hadir" in the month) x (fee per class for that month)
- * So when the teacher marks a student present at a Kelas Ganti / Kelas Tambahan,
- * that month's fee goes up by itself. The admin only sets the Status Bayaran.
- */
-
-/** Fee per class for a month: the latest rate that started on or before that month. */
 export async function feeRateForMonth(month: string) {
   const rate = await prisma.feeRate.findFirst({
     where: { effectiveMonth: { lte: month } },
@@ -21,56 +11,49 @@ export async function feeRateForMonth(month: string) {
   return { ratePerClass: rate?.ratePerClass ?? DEFAULT_FEE_PER_CLASS, effectiveMonth: rate?.effectiveMonth ?? null };
 }
 
-export type FeeRow = {
-  studentId: string;
-  name: string;
-  code: string;
-  isActive: boolean;
-  /** Classes marked Hadir this month. */
-  attended: number;
-  /** Classes marked at all this month (Hadir + Tidak Hadir + Bersebab). */
-  marked: number;
-  amount: number;
-  status: PaymentStatusValue;
-  /** Fee when it was marked Sudah Bayar (null if never). */
-  paidAmount: number | null;
-  /** More classes were attended after it was marked Sudah Bayar: the extra still to collect. */
-  owedSincePaid: number;
-};
 
+type FeeDay = { date: string; classes: number; hours: number; amount: number | null; manual: boolean };
 export type FeeSummary = Record<PaymentStatusValue, { amount: number; students: number }>;
 
-/** Every student's fee for one month ("YYYY-MM"), plus the totals per Status Bayaran. */
 export async function monthFees(month: string) {
   const { start, end } = monthBounds(month);
   const range = { gte: parseISODate(start), lte: parseISODate(end) };
-  const [{ ratePerClass, effectiveMonth }, counts, payments] = await Promise.all([
+  const [rate, students] = await Promise.all([
     feeRateForMonth(month),
-    prisma.attendance.groupBy({ by: ["studentId", "status"], where: { date: range }, _count: { _all: true } }),
-    prisma.feePayment.findMany({ where: { month }, select: { studentId: true, status: true, paidAmount: true } }),
+    prisma.student.findMany({
+      where: { OR: [{ isActive: true }, { attendance: { some: { date: range } } },
+        { feeDays: { some: { date: range } } }, { feePayments: { some: { month } } }] },
+      orderBy: { fullName: "asc" },
+      select: { id: true, fullName: true, studentCode: true, isActive: true,
+        attendance: { where: { date: range }, select: { date: true, status: true, feeMinutes: true, feeClasses: true } },
+        feeDays: { where: { date: range } }, feePayments: { where: { month } } },
+    }),
   ]);
-
-  // Active students, plus anyone (even inactive now) who has attendance or a payment record this month.
-  const involved = new Set([...counts.map((c) => c.studentId), ...payments.map((p) => p.studentId)]);
-  const students = await prisma.student.findMany({
-    where: { OR: [{ isActive: true }, { id: { in: [...involved] } }] },
-    orderBy: { fullName: "asc" },
-    select: { id: true, fullName: true, studentCode: true, isActive: true },
-  });
-
-  const rows: FeeRow[] = students.map((s) => {
-    const mine = counts.filter((c) => c.studentId === s.id);
-    const attended = mine.find((c) => c.status === "PRESENT")?._count._all ?? 0;
-    const marked = mine.reduce((n, c) => n + c._count._all, 0);
-    const amount = round2(attended * ratePerClass);
-    const pay = payments.find((p) => p.studentId === s.id);
-    const status = (pay?.status ?? "UNPAID") as PaymentStatusValue;
+  const rows = students.map((student) => {
+    const days = new Map<string, FeeDay>();
+    for (const record of student.attendance) {
+      if (record.status !== "PRESENT" || record.feeMinutes === null) continue;
+      const date = record.date.toISOString().slice(0, 10);
+      days.set(date, { date, classes: record.feeClasses ?? 1, hours: record.feeMinutes / 60, amount: null, manual: false });
+    }
+    for (const entry of student.feeDays) {
+      const date = entry.date.toISOString().slice(0, 10);
+      days.set(date, { date, classes: entry.classes, hours: entry.hours, amount: entry.amount, manual: true });
+    }
+    const entries = [...days.values()].sort((a, b) => a.date.localeCompare(b.date));
+    const hours = entries.reduce((sum, day) => sum + day.hours, 0);
+    const attended = entries.reduce((sum, day) => sum + day.classes, 0);
+    const charge = round2(entries.reduce((sum, day) => sum + (day.amount ?? day.hours * rate.ratePerClass), 0));
+    const pay = student.feePayments[0];
+    const status = pay?.status ?? "UNPAID";
+    const amount = status === "EXEMPT" ? 0 : charge;
     const paidAmount = pay?.paidAmount ?? null;
-    const owedSincePaid = status === "PAID" && paidAmount !== null && amount > paidAmount ? round2(amount - paidAmount) : 0;
-    return { studentId: s.id, name: s.fullName, code: s.studentCode, isActive: s.isActive, attended, marked, amount, status, paidAmount, owedSincePaid };
+    const owedSincePaid = status === "PAID" && paidAmount !== null ? Math.max(0, round2(amount - paidAmount)) : 0;
+    return { studentId: student.id, name: student.fullName, code: student.studentCode, isActive: student.isActive,
+      days: entries, attended, hours, charge, amount, status, paidAmount, owedSincePaid };
   });
-
   const summary: FeeSummary = {
+    EXEMPT: { amount: 0, students: 0 },
     PAID: { amount: 0, students: 0 },
     UNPAID: { amount: 0, students: 0 },
     OVERDUE: { amount: 0, students: 0 },
@@ -81,7 +64,7 @@ export async function monthFees(month: string) {
     summary[r.status].amount = round2(summary[r.status].amount + r.amount - r.owedSincePaid);
     if (r.owedSincePaid > 0) summary.UNPAID.amount = round2(summary.UNPAID.amount + r.owedSincePaid);
   }
-  return { month, ratePerClass, rateFrom: effectiveMonth, rows, summary };
+  return { month, ratePerClass: rate.ratePerClass, rateFrom: rate.effectiveMonth, rows, summary };
 }
 
 export type MonthFees = Awaited<ReturnType<typeof monthFees>>;

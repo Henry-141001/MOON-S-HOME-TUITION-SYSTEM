@@ -181,7 +181,7 @@ export default async function AdminDashboard() {
       <Card className="mt-6">
         <CardHeader
           title={`Status Yuran — ${formatMonth(fees.month)}`}
-          description={`Dikira automatik daripada kehadiran · ${formatRM(fees.ratePerClass)} sekelas`}
+          description={`Dikira automatik daripada kehadiran · ${formatRM(fees.ratePerClass)} sejam`}
           icon={<Wallet className="size-4" />}
           actions={
             <ButtonLink href="/admin/yuran" variant="ghost" size="sm" arrow>

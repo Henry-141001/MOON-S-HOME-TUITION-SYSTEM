@@ -6,8 +6,8 @@ import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/session";
 import { fail, formObject, handleError, ok, parse } from "@/lib/action";
 import { PAYMENT_LABELS, PAYMENT_STATUSES } from "@/lib/constants";
-import { formatMonth, monthBounds, parseISODate } from "@/lib/dates";
-import { feeRateForMonth, formatRM } from "@/lib/fees";
+import { formatDate, formatMonth, isValidISODate, parseISODate } from "@/lib/dates";
+import { monthFees, formatRM } from "@/lib/fees";
 import { adminActor, logActivity, studentLabel } from "@/lib/activity";
 import type { ActionState } from "@/lib/action-state";
 
@@ -28,12 +28,8 @@ export async function setFeeStatus(studentId: string, month: string, _prev: Acti
     // Remember the fee at the moment it was paid, so extra classes later are easy to spot.
     let paidAmount: number | null = null;
     if (s === "PAID") {
-      const { start, end } = monthBounds(month);
-      const [attended, { ratePerClass }] = await Promise.all([
-        prisma.attendance.count({ where: { studentId, status: "PRESENT", date: { gte: parseISODate(start), lte: parseISODate(end) } } }),
-        feeRateForMonth(month),
-      ]);
-      paidAmount = Math.round(attended * ratePerClass * 100) / 100;
+      const row = (await monthFees(month)).rows.find((r) => r.studentId === studentId);
+      paidAmount = row?.charge ?? 0;
     }
     await prisma.feePayment.upsert({
       where: { studentId_month: { studentId, month } },
@@ -75,10 +71,47 @@ export async function setFeeRate(_prev: ActionState, formData: FormData): Promis
       create: { effectiveMonth, ratePerClass: rate },
       update: { ratePerClass: rate },
     });
-    await logActivity(adminActor(admin), "fee.rate", `Yuran sekelas ditetapkan ${formatRM(rate)} mulai ${formatMonth(effectiveMonth)}`);
+    await logActivity(adminActor(admin), "fee.rate", `Yuran sejam ditetapkan ${formatRM(rate)} mulai ${formatMonth(effectiveMonth)}`);
   } catch (e) {
     return handleError(e);
   }
   revalidatePath("/admin", "layout");
-  return ok(`Yuran sekelas: ${formatRM(rate)} mulai ${formatMonth(effectiveMonth)}.`);
+  return ok(`Yuran sejam: ${formatRM(rate)} mulai ${formatMonth(effectiveMonth)}.`);
+}
+
+export async function saveFeeDay(studentId: string, month: string, date: string, _prev: ActionState, data: FormData) {
+  const admin = await requireAdmin();
+  if (!isValidISODate(date) || date.slice(0, 7) !== month || ![0, 6].includes(parseISODate(date).getUTCDay()))
+    return fail("Sila pilih hari Sabtu atau Ahad dalam bulan yang dipaparkan.");
+  const key = { studentId, date: parseISODate(date) };
+  try {
+    const student = await prisma.student.findUnique({ where: { id: studentId }, select: { id: true } });
+    if (!student) return fail("Murid tidak dijumpai.");
+    if (data.get("mode") === "auto") {
+      await prisma.feeDay.deleteMany({ where: key });
+      await logActivity(adminActor(admin), "fee.day", `Memulihkan kiraan yuran automatik ${await studentLabel(studentId)} (${formatDate(date)})`, studentId);
+    } else {
+      const number = (field: string) => {
+        const raw = data.get(field);
+        return typeof raw === "string" && raw.trim() !== "" ? Number(raw) : NaN;
+      };
+      const classes = number("classes"), hours = number("hours");
+      const amount = data.get("amount") === "" ? null : number("amount");
+      if (!Number.isInteger(classes) || classes < 0 || classes > 24 ||
+        !Number.isFinite(hours) || hours < 0 || hours > 24 ||
+        (amount !== null && (!Number.isFinite(amount) || amount < 0 || amount > 100000)) ||
+        (!classes && (hours > 0 || (amount ?? 0) > 0)))
+        return fail("Semak bilangan kelas, jam dan yuran. Jika tiada kehadiran, jam dan yuran mestilah sifar.");
+      const values = { classes, hours, amount: amount === null ? null : Math.round(amount * 100) / 100 };
+      await prisma.feeDay.upsert({ where: { studentId_date: key }, create: { ...key, ...values }, update: values });
+      await logActivity(
+        adminActor(admin),
+        "fee.day",
+        `Pelarasan yuran ${await studentLabel(studentId)} (${formatDate(date)}): ${classes} kelas, ${hours} jam${values.amount === null ? "" : `, ${formatRM(values.amount)}`}`,
+        studentId,
+      );
+    }
+  } catch (error) { return handleError(error); }
+  revalidatePath("/admin", "layout");
+  return ok("Yuran harian dikemas kini.");
 }

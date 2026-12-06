@@ -32,13 +32,13 @@ export default async function FeeStatusPage({
     <>
       <PageHeader
         title="Status Yuran"
-        description="Yuran dikira secara automatik daripada kehadiran: bilangan kelas Hadir × yuran sekelas. Kelas ganti dan kelas tambahan dikira apabila murid ditanda Hadir. Hanya admin boleh melihat halaman ini."
+        description="Jumlah jam hadir pada hari Sabtu dan Ahad × kadar sejam. Pilih Edit mengikut hari untuk melaraskan kehadiran, jam atau yuran murid."
       />
 
       <Card className="mb-6">
         <CardHeader
           title={`Bulan: ${formatMonth(month)}`}
-          description={`Yuran sekelas: ${formatRM(fees.ratePerClass)}${fees.rateFrom ? ` (mulai ${formatMonth(fees.rateFrom)})` : ""}`}
+          description={`Yuran sejam: ${formatRM(fees.ratePerClass)}${fees.rateFrom ? ` (mulai ${formatMonth(fees.rateFrom)})` : ""}`}
           icon={<Wallet className="size-4" />}
           actions={
             <div className="flex flex-wrap items-center gap-2">
@@ -59,14 +59,14 @@ export default async function FeeStatusPage({
               </form>
               {!viewer.readOnly && (
                 <Modal
-                  trigger="Tukar Yuran Sekelas"
+                  trigger="Tukar Yuran Sejam"
                   triggerVariant="ghost"
                   triggerSize="sm"
-                  title="Yuran Sekelas"
+                  title="Yuran Sejam"
                 >
                   <ActionForm action={setFeeRate} className="space-y-4">
                     <Field
-                      label="Yuran untuk setiap kelas yang dihadiri (RM)"
+                      label="Yuran sejam (RM)"
                       name="ratePerClass"
                       required
                     >
@@ -76,7 +76,7 @@ export default async function FeeStatusPage({
                         type="number"
                         inputMode="decimal"
                         min={0}
-                        step="0.5"
+                        step="0.01"
                         defaultValue={fees.ratePerClass}
                         required
                       />
@@ -112,7 +112,7 @@ export default async function FeeStatusPage({
       <Card>
         <CardHeader
           title="Senarai Murid"
-          description="Kemas kini Status Bayaran sahaja: Sudah Bayar / Belum Bayar / Tertunggak."
+          description="Pengecualian terpakai untuk bulan yang dipilih. Murid terkecuali dikenakan RM0."
         />
         <FeeTable fees={fees} />
       </Card>

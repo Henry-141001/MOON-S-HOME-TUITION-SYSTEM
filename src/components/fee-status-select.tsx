@@ -8,6 +8,7 @@ import { PAYMENT_LABELS, PAYMENT_STATUSES, type PaymentStatusValue } from "@/lib
 import { initialState, type ActionState } from "@/lib/action-state";
 
 const TONE: Record<PaymentStatusValue, string> = {
+  EXEMPT: "border-navy-200 bg-navy-50 text-navy-800",
   PAID: "border-success-ring bg-success-soft text-success-ink",
   UNPAID: "border-amber-ink/30 bg-amber-soft text-amber-ink",
   OVERDUE: "border-rose-ink/30 bg-rose-soft text-rose-ink",

@@ -117,12 +117,13 @@ export const isRunningSession = (status: string) => (RUNNING_SESSION_STATUSES as
 
 // ───────── Status Yuran (admin only) ─────────
 
-export const PAYMENT_STATUSES = ["PAID", "UNPAID", "OVERDUE"] as const;
+export const PAYMENT_STATUSES = ["PAID", "UNPAID", "OVERDUE", "EXEMPT"] as const;
 export type PaymentStatusValue = (typeof PAYMENT_STATUSES)[number];
 export const PAYMENT_LABELS: Record<PaymentStatusValue, string> = {
   PAID: "Sudah Bayar",
   UNPAID: "Belum Bayar",
   OVERDUE: "Tertunggak",
+  EXEMPT: "Terkecuali Yuran",
 };
 /** Fee per attended class when the admin has not set one yet (RM). */
 export const DEFAULT_FEE_PER_CLASS = 10;

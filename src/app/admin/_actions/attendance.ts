@@ -65,6 +65,9 @@ export async function saveAttendance(date: string, _prev: ActionState, formData:
 
 // ───────── Tuition session schedule ─────────
 
+const weekend = (date: string) => [0, 6].includes(parseISODate(date).getUTCDay());
+const weekendMessage = "Kelas hanya boleh dijadualkan pada hari Sabtu atau Ahad.";
+
 const time = (label: string) => z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, `${label} tidak sah.`);
 
 const sessionSchema = z
@@ -87,6 +90,20 @@ async function sessionSubjects(formData: FormData) {
 
 const subjectsText = (subjects: { name: string }[]) => (subjects.length ? subjects.map((s) => s.name).join(", ") : "semua murid");
 
+/**
+ * Attendance marked BEFORE its class was put in the timetable was saved with 0 hours.
+ * Once a class exists for that date, fill those in from the timetable. Attendance that
+ * already has hours is never touched, so earlier fees do not change.
+ */
+async function fillMissingHours(dates: string[]) {
+  for (const date of new Set(dates)) {
+    await prisma.$executeRaw`
+      UPDATE attendance SET ("feeMinutes", "feeClasses") =
+        (SELECT minutes, classes FROM attendance_fee_duration("studentId", date))
+      WHERE date = ${date}::date AND status = 'PRESENT' AND "feeMinutes" = 0`;
+  }
+}
+
 const notifiedText = (n: number) => (n > 0 ? ` Notifikasi dihantar kepada ${n} ibu bapa.` : "");
 
 export async function createTuitionSession(_prev: ActionState, formData: FormData): Promise<ActionState> {
@@ -97,10 +114,12 @@ export async function createTuitionSession(_prev: ActionState, formData: FormDat
   let notified = 0;
   try {
     const subjects = await sessionSubjects(formData);
+    if (!weekend(d.date) && d.status !== "HOLIDAY" && d.status !== "CANCELLED") return fail(weekendMessage);
     await prisma.tuitionSession.create({
       data: { ...d, date: parseISODate(d.date), subjects: { create: subjects.map((s) => ({ subjectId: s.id })) } },
     });
     notified = await notifyParentsAboutSession({ ...d, subjectIds: subjects.map((s) => s.id) });
+    await fillMissingHours([d.date]);
     await logActivity(
       adminActor(admin),
       "session.create",
@@ -120,7 +139,8 @@ export async function updateTuitionSession(sessionId: string, _prev: ActionState
   const d = parsed.data;
   let notified = 0;
   try {
-    const before = await prisma.tuitionSession.findUniqueOrThrow({ where: { id: sessionId }, select: { status: true } });
+    const before = await prisma.tuitionSession.findUniqueOrThrow({ where: { id: sessionId }, select: { status: true, date: true } });
+    if (d.date !== toISODate(before.date) && !weekend(d.date) && d.status !== "HOLIDAY" && d.status !== "CANCELLED") return fail(weekendMessage);
     const subjects = await sessionSubjects(formData);
     await prisma.tuitionSession.update({
       where: { id: sessionId },
@@ -130,6 +150,7 @@ export async function updateTuitionSession(sessionId: string, _prev: ActionState
         subjects: { deleteMany: {}, create: subjects.map((s) => ({ subjectId: s.id })) },
       },
     });
+    await fillMissingHours([d.date, toISODate(before.date)]);
     // Parents are told automatically when a class becomes cancelled / a holiday / a replacement.
     if (before.status !== d.status && statusNeedsNotice(d.status)) {
       notified = await notifyParentsAboutSession({ ...d, subjectIds: subjects.map((s) => s.id) });
