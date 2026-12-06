@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { Bell, BellRing, CalendarCheck, CalendarX, Clock, Percent, Send, Trophy } from "lucide-react";
 import { prisma } from "@/lib/prisma";
+import { pushPublicKey } from "@/lib/push";
+import { PushSettings } from "@/components/push-settings";
 import { getStudentRecords } from "@/lib/records";
 import { formatDate, formatLongDate } from "@/lib/dates";
 import { formatTime12, upcomingClassesForStudent } from "@/lib/schedule";
@@ -28,7 +30,7 @@ export const metadata = { title: "Maklumat Murid" };
 export default async function ParentHome({ searchParams }: PageProps<"/ibu-bapa">) {
   const { parent, child } = await getParentView(searchParams);
   if (!child) return <NoChildLinked />;
-  const [r, classes, notices] = await Promise.all([
+  const [r, classes, notices, publicKey] = await Promise.all([
     getStudentRecords(child.id, { audience: "parent" }),
     upcomingClassesForStudent(child.subjects.map((s) => s.subject.id)),
     prisma.notification.findMany({
@@ -37,6 +39,7 @@ export default async function ParentHome({ searchParams }: PageProps<"/ibu-bapa"
       take: 3,
       select: { id: true, title: true, body: true },
     }),
+    pushPublicKey(),
   ]);
   const latestSchool = r.school[0];
   const [nextClass, ...laterClasses] = classes;
@@ -44,6 +47,9 @@ export default async function ParentHome({ searchParams }: PageProps<"/ibu-bapa"
   return (
     <>
       <PageHeader title={`Selamat datang, ${parent.name}`} description="Ringkasan perkembangan anak anda di Moons HomeTuition." />
+
+      {/* Ask once per phone to turn on phone notifications (hidden when already on). */}
+      <PushSettings publicKey={publicKey} compact />
 
       {/* New notices (e.g. a class was cancelled) */}
       {notices.length > 0 && (

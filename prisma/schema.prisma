@@ -83,6 +83,7 @@ model Admin {
   reviewedSchoolExs SchoolExamination[]
   commentReplies    CommentReply[]
   galleryPhotos     GalleryPhoto[]
+  teacherMessages   TeacherMessage[]
   feePayments       FeePayment[]
 
   @@map("admin")
@@ -111,6 +112,7 @@ model Parent {
   replies       CommentReply[]
   consents      ParentConsent[]
   notifications Notification[]
+  pushDevices   PushSubscription[]
 
   @@map("parents")
 }
@@ -504,6 +506,8 @@ model Notification {
   title     String
   body      String
   link      String?
+  /// Set for automatic notices that must be sent only once (e.g. "class-today:2026-12-12:<parentId>").
+  dedupeKey String?   @unique
   readAt    DateTime?
   createdAt DateTime  @default(now())
 
@@ -551,43 +555,82 @@ model FeePayment {
   @@map("fee_payments")
 }
 
+/// A parent's phone/browser that agreed to receive phone (push) notifications.
+model PushSubscription {
+  id         String   @id @default(cuid())
+  parentId   String
+  endpoint   String   @unique
+  p256dh     String
+  auth       String
+  userAgent  String?
+  createdAt  DateTime @default(now())
+  lastUsedAt DateTime @default(now())
+
+  parent Parent @relation(fields: [parentId], references: [id], onDelete: Cascade)
+
+  @@index([parentId])
+  @@map("push_subscriptions")
+}
+
+/// A reminder the teacher typed and sent to the parents of chosen students.
+model TeacherMessage {
+  id           String   @id @default(cuid())
+  title        String
+  body         String
+  studentNames String /// who it was for, for the history list
+  parentCount  Int
+  createdById  String
+  createdAt    DateTime @default(now())
+
+  createdBy Admin @relation(fields: [createdById], references: [id])
+
+  @@index([createdAt])
+  @@map("teacher_messages")
+}
+
 model AppSetting {
-  id         Int      @id @default(1)
-  centreName String   @default("Moons HomeTuition")
-  phone      String?
-  address    String?
-  reportNote String?
-  updatedAt  DateTime @updatedAt
+  id              Int      @id @default(1)
+  centreName      String   @default("Moons HomeTuition")
+  phone           String?
+  address         String?
+  reportNote      String?
+  /// Keys for phone (web push) notifications. Created automatically on first use.
+  vapidPublicKey  String?
+  vapidPrivateKey String?
+  updatedAt       DateTime @updatedAt
 
   @@map("app_settings")
 }
 
 model FeeDay {
   studentId String
-  date DateTime @db.Date
-  classes Int
-  hours Float
-  amount Float?
-  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
-  @@id([studentId,date])
+  date      DateTime @db.Date
+  classes   Int
+  hours     Float
+  amount    Float?
+  student   Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@id([studentId, date])
   @@map("fee_days")
 }
 
 model PdpSection {
-  subjectId String @id
-  subject Subject @relation(fields: [subjectId], references: [id], onDelete: Restrict)
+  subjectId String        @id
+  subject   Subject       @relation(fields: [subjectId], references: [id], onDelete: Restrict)
   materials PdpMaterial[]
+
   @@map("pdp_sections")
 }
 
 model PdpMaterial {
-  id String @id @default(cuid())
+  id        String     @id @default(cuid())
   subjectId String
-  section PdpSection @relation(fields: [subjectId], references: [subjectId], onDelete: Restrict)
-  kind String
-  title String
-  content Bytes
-  createdAt DateTime @default(now())
+  section   PdpSection @relation(fields: [subjectId], references: [subjectId], onDelete: Restrict)
+  kind      String
+  title     String
+  content   Bytes
+  createdAt DateTime   @default(now())
+
   @@index([subjectId])
   @@map("pdp_materials")
 }

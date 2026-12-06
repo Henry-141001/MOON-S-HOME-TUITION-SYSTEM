@@ -11,6 +11,8 @@ export const metadata: Metadata = {
   title: { default: "Moons HomeTuition", template: "%s · Moons HomeTuition" },
   description: "Sistem pengurusan tuisyen Moons HomeTuition — murid, kehadiran, markah dan laporan prestasi.",
   robots: { index: false, follow: false },
+  // Lets parents add the portal to the iPhone home screen (needed for phone notifications on iOS).
+  appleWebApp: { capable: true, title: "Moons", statusBarStyle: "default" },
 };
 
 export const viewport: Viewport = {

@@ -11,11 +11,13 @@ import { DUPLICATE_SCHOOL_EXAM, parseSchoolExamForm } from "@/lib/school-form";
 import { logActivity, parentActor, studentLabel } from "@/lib/activity";
 import { schoolExamTitle } from "@/lib/records";
 import { deleteStudentPhoto, saveStudentPhoto } from "@/lib/photos";
+import { sendPushToParents } from "@/lib/push";
 import type { ActionState } from "@/lib/action-state";
 
 /**
  * Parents may only touch SCHOOL examination results (while not yet approved),
- * their own child's profile photo, and reply under PUBLISHED teacher comments —
+ * their own child's profile photo, reply under PUBLISHED teacher comments, and turn
+ * phone notifications on/off for their own devices —
  * always only for their own children. Tuition marks, attendance and the teacher's
  * comments themselves can never be changed by a parent.
  */
@@ -190,4 +192,55 @@ export async function parentDeleteOwnReply(replyId: string): Promise<ActionState
   }
   revalidatePath("/", "layout");
   return ok("Balasan telah dipadam.");
+}
+
+// ───────── Phone notifications (this device) ─────────
+
+const pushSubscriptionSchema = z.object({
+  endpoint: z.string().url().max(1000).refine((u) => u.startsWith("https://"), "Alamat tidak sah."),
+  keys: z.object({ p256dh: z.string().min(10).max(200), auth: z.string().min(4).max(100) }),
+});
+
+/** Saves this phone so it receives notifications. Called after the parent taps "Hidupkan". */
+export async function savePushSubscription(subscription: unknown, userAgent: string): Promise<ActionState> {
+  const parent = await requireParent();
+  const parsed = pushSubscriptionSchema.safeParse(subscription);
+  if (!parsed.success) return fail("Peranti ini tidak dapat didaftarkan untuk notifikasi.");
+  const { endpoint, keys } = parsed.data;
+  try {
+    // The same phone used by another parent account before is moved to this account.
+    await prisma.pushSubscription.upsert({
+      where: { endpoint },
+      create: { parentId: parent.id, endpoint, p256dh: keys.p256dh, auth: keys.auth, userAgent: userAgent.slice(0, 300) },
+      update: { parentId: parent.id, p256dh: keys.p256dh, auth: keys.auth, userAgent: userAgent.slice(0, 300), lastUsedAt: new Date() },
+    });
+    await logActivity(parentActor(parent), "push.on", "Menghidupkan notifikasi telefon pada satu peranti");
+  } catch (e) {
+    return handleError(e);
+  }
+  revalidatePath("/admin/notifikasi");
+  return ok("Notifikasi telefon dihidupkan untuk peranti ini.");
+}
+
+export async function removePushSubscription(endpoint: string): Promise<ActionState> {
+  const parent = await requireParent();
+  try {
+    await prisma.pushSubscription.deleteMany({ where: { endpoint, parentId: parent.id } });
+    await logActivity(parentActor(parent), "push.off", "Mematikan notifikasi telefon pada satu peranti");
+  } catch (e) {
+    return handleError(e);
+  }
+  revalidatePath("/admin/notifikasi");
+  return ok("Notifikasi telefon dimatikan untuk peranti ini.");
+}
+
+/** Sends a test notification to this parent's phones only. */
+export async function sendTestPush(): Promise<ActionState> {
+  const parent = await requireParent();
+  const reached = await sendPushToParents([parent.id], {
+    title: "Ujian notifikasi",
+    body: "Notifikasi telefon Moons HomeTuition berfungsi. 👍",
+    url: "/ibu-bapa/notifikasi",
+  });
+  return reached ? ok("Notifikasi ujian dihantar. Semak skrin telefon anda.") : fail("Tiada peranti yang menerima. Cuba hidupkan semula notifikasi.");
 }

@@ -19,6 +19,7 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
     { href: "/admin/kehadiran", label: "Rekod Kehadiran", icon: "attendance" },
     { href: "/admin/markah-tuisyen", label: "Markah Ujian Tuisyen", icon: "tuition" },
     { href: "/admin/ulasan", label: "Ulasan Guru", icon: "comments", badge: newReplies },
+    { href: "/admin/notifikasi", label: "Hantar Peringatan", icon: "notifications" },
     { href: "/admin/bahan-pdp", label: "Bahan PdP", icon: "subjects" },
     { href: "/admin/galeri", label: "Galeri Kelas", icon: "gallery" },
     { href: "/admin/yuran", label: "Status Yuran", icon: "fees" },
