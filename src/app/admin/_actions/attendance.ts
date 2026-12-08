@@ -66,10 +66,9 @@ export async function saveAttendance(date: string, _prev: ActionState, formData:
 // ───────── Tuition session schedule ─────────
 
 const weekend = (date: string) => [0, 6].includes(parseISODate(date).getUTCDay());
-const weekendMessage = "Kelas biasa dan Kelas Tambahan hanya pada hari Sabtu atau Ahad. Kelas Ganti boleh dijadualkan pada mana-mana hari.";
-/** Normal classes and Kelas Tambahan: Saturday/Sunday only. Kelas Ganti, Cuti and Dibatalkan: any day. */
-const dayAllowed = (date: string, status: string) =>
-  weekend(date) || status === "REPLACEMENT" || status === "HOLIDAY" || status === "CANCELLED";
+const weekendMessage = "Kelas biasa (Dijadualkan) hanya pada hari Sabtu atau Ahad. Kelas Ganti dan Kelas Tambahan boleh pada mana-mana hari.";
+/** Normal (Dijadualkan) classes: Saturday/Sunday only. Kelas Ganti, Kelas Tambahan, Cuti and Dibatalkan: any day. */
+const dayAllowed = (date: string, status: string) => weekend(date) || status !== "SCHEDULED";
 
 const time = (label: string) => z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, `${label} tidak sah.`);
 
@@ -96,7 +95,7 @@ const subjectsText = (subjects: { name: string }[]) => (subjects.length ? subjec
 /**
  * Attendance marked BEFORE its class was put in the timetable was saved with 0 hours
  * (weekend) or no hours (weekday). Once a class exists for that date — e.g. a weekday
- * Kelas Ganti — fill those in from the timetable. Attendance that already has hours is
+ * Kelas Ganti or Kelas Tambahan — fill those in from the timetable. Attendance that already has hours is
  * never touched, so earlier fees do not change.
  */
 async function fillMissingHours(dates: string[]) {

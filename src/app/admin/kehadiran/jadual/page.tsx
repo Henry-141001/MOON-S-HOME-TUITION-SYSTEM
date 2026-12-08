@@ -184,7 +184,7 @@ function SessionForm({
         label="Status"
         name="status"
         required
-        hint="Kelas biasa dan Kelas Tambahan pada Sabtu atau Ahad sahaja; Kelas Ganti boleh pada mana-mana hari. Jika ditukar kepada Dibatalkan, Cuti, Kelas Ganti atau Kelas Tambahan, ibu bapa menerima notifikasi secara automatik."
+        hint="Kelas biasa (Dijadualkan) pada Sabtu atau Ahad sahaja; Kelas Ganti dan Kelas Tambahan boleh pada mana-mana hari. Jika ditukar kepada Dibatalkan, Cuti, Kelas Ganti atau Kelas Tambahan, ibu bapa menerima notifikasi secara automatik."
       >
         <Select id="status" name="status" defaultValue={defaults.status ?? "SCHEDULED"} required>
           {SESSION_STATUSES.map((st) => (

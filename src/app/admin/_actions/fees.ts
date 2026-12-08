@@ -82,10 +82,10 @@ export async function setFeeRate(_prev: ActionState, formData: FormData): Promis
 export async function saveFeeDay(studentId: string, month: string, date: string, _prev: ActionState, data: FormData) {
   const admin = await requireAdmin();
   if (!isValidISODate(date) || date.slice(0, 7) !== month) return fail("Sila pilih tarikh dalam bulan yang dipaparkan.");
-  // Saturday/Sunday, or a weekday with a Kelas Ganti.
+  // Saturday/Sunday, or a weekday with a Kelas Ganti or Kelas Tambahan.
   const isWeekend = [0, 6].includes(parseISODate(date).getUTCDay());
-  if (!isWeekend && !(await prisma.tuitionSession.count({ where: { date: parseISODate(date), status: "REPLACEMENT" } })))
-    return fail("Sila pilih hari Sabtu, Ahad atau hari yang ada Kelas Ganti.");
+  if (!isWeekend && !(await prisma.tuitionSession.count({ where: { date: parseISODate(date), status: { in: ["REPLACEMENT", "EXTRA"] } } })))
+    return fail("Sila pilih hari Sabtu, Ahad atau hari yang ada Kelas Ganti / Kelas Tambahan.");
   const key = { studentId, date: parseISODate(date) };
   try {
     const student = await prisma.student.findUnique({ where: { id: studentId }, select: { id: true } });

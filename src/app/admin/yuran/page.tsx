@@ -32,7 +32,7 @@ export default async function FeeStatusPage({
     <>
       <PageHeader
         title="Status Yuran"
-        description="Jumlah jam hadir (kelas Sabtu dan Ahad, serta Kelas Ganti pada mana-mana hari) × kadar sejam. Pilih Edit mengikut hari untuk melaraskan kehadiran, jam atau yuran murid."
+        description="Jumlah jam hadir (kelas Sabtu dan Ahad, serta Kelas Ganti dan Kelas Tambahan pada mana-mana hari) × kadar sejam. Pilih Edit mengikut hari untuk melaraskan kehadiran, jam atau yuran murid."
       />
 
       <Card className="mb-6">

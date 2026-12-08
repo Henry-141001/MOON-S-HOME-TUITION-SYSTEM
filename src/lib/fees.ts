@@ -28,12 +28,19 @@ export async function monthFees(month: string) {
         attendance: { where: { date: range }, select: { date: true, status: true, feeMinutes: true, feeClasses: true } },
         feeDays: { where: { date: range } }, feePayments: { where: { month } } },
     }),
-    // Weekdays with a Kelas Ganti also count as class days (for "Edit mengikut hari").
-    prisma.tuitionSession.findMany({ where: { date: range, status: "REPLACEMENT" }, select: { date: true }, distinct: ["date"] }),
+    // Weekdays with a Kelas Ganti or Kelas Tambahan also count as class days (for "Edit mengikut hari").
+    prisma.tuitionSession.findMany({ where: { date: range, status: { in: ["REPLACEMENT", "EXTRA"] } }, select: { date: true, status: true } }),
   ]);
-  const replacementDates = replacements
-    .map((r) => r.date.toISOString().slice(0, 10))
-    .filter((d) => ![0, 6].includes(parseISODate(d).getUTCDay()));
+  const weekdayClasses = new Map<string, Set<string>>();
+  for (const r of replacements) {
+    const d = r.date.toISOString().slice(0, 10);
+    if ([0, 6].includes(parseISODate(d).getUTCDay())) continue;
+    weekdayClasses.set(d, new Set([...(weekdayClasses.get(d) ?? []), r.status === "EXTRA" ? "Kelas Tambahan" : "Kelas Ganti"]));
+  }
+  /** Weekday class days this month, e.g. { date: "2026-12-08", label: "Kelas Ganti" }. */
+  const weekdayClassDays = [...weekdayClasses.entries()]
+    .sort((a, b) => a[0].localeCompare(b[0]))
+    .map(([date, labels]) => ({ date, label: [...labels].sort().join(" / ") }));
   const rows = students.map((student) => {
     const days = new Map<string, FeeDay>();
     for (const record of student.attendance) {
@@ -69,7 +76,7 @@ export async function monthFees(month: string) {
     summary[r.status].amount = round2(summary[r.status].amount + r.amount - r.owedSincePaid);
     if (r.owedSincePaid > 0) summary.UNPAID.amount = round2(summary.UNPAID.amount + r.owedSincePaid);
   }
-  return { month, ratePerClass: rate.ratePerClass, rateFrom: rate.effectiveMonth, rows, summary, replacementDates };
+  return { month, ratePerClass: rate.ratePerClass, rateFrom: rate.effectiveMonth, rows, summary, weekdayClassDays };
 }
 
 export type MonthFees = Awaited<ReturnType<typeof monthFees>>;
