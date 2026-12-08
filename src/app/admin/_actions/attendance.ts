@@ -66,7 +66,10 @@ export async function saveAttendance(date: string, _prev: ActionState, formData:
 // ───────── Tuition session schedule ─────────
 
 const weekend = (date: string) => [0, 6].includes(parseISODate(date).getUTCDay());
-const weekendMessage = "Kelas hanya boleh dijadualkan pada hari Sabtu atau Ahad.";
+const weekendMessage = "Kelas biasa dan Kelas Tambahan hanya pada hari Sabtu atau Ahad. Kelas Ganti boleh dijadualkan pada mana-mana hari.";
+/** Normal classes and Kelas Tambahan: Saturday/Sunday only. Kelas Ganti, Cuti and Dibatalkan: any day. */
+const dayAllowed = (date: string, status: string) =>
+  weekend(date) || status === "REPLACEMENT" || status === "HOLIDAY" || status === "CANCELLED";
 
 const time = (label: string) => z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, `${label} tidak sah.`);
 
@@ -91,16 +94,17 @@ async function sessionSubjects(formData: FormData) {
 const subjectsText = (subjects: { name: string }[]) => (subjects.length ? subjects.map((s) => s.name).join(", ") : "semua murid");
 
 /**
- * Attendance marked BEFORE its class was put in the timetable was saved with 0 hours.
- * Once a class exists for that date, fill those in from the timetable. Attendance that
- * already has hours is never touched, so earlier fees do not change.
+ * Attendance marked BEFORE its class was put in the timetable was saved with 0 hours
+ * (weekend) or no hours (weekday). Once a class exists for that date — e.g. a weekday
+ * Kelas Ganti — fill those in from the timetable. Attendance that already has hours is
+ * never touched, so earlier fees do not change.
  */
 async function fillMissingHours(dates: string[]) {
   for (const date of new Set(dates)) {
     await prisma.$executeRaw`
       UPDATE attendance SET ("feeMinutes", "feeClasses") =
         (SELECT minutes, classes FROM attendance_fee_duration("studentId", date))
-      WHERE date = ${date}::date AND status = 'PRESENT' AND "feeMinutes" = 0`;
+      WHERE date = ${date}::date AND status = 'PRESENT' AND ("feeMinutes" = 0 OR "feeMinutes" IS NULL)`;
   }
 }
 
@@ -114,7 +118,7 @@ export async function createTuitionSession(_prev: ActionState, formData: FormDat
   let notified = 0;
   try {
     const subjects = await sessionSubjects(formData);
-    if (!weekend(d.date) && d.status !== "HOLIDAY" && d.status !== "CANCELLED") return fail(weekendMessage);
+    if (!dayAllowed(d.date, d.status)) return fail(weekendMessage, { date: weekendMessage });
     await prisma.tuitionSession.create({
       data: { ...d, date: parseISODate(d.date), subjects: { create: subjects.map((s) => ({ subjectId: s.id })) } },
     });
@@ -140,7 +144,8 @@ export async function updateTuitionSession(sessionId: string, _prev: ActionState
   let notified = 0;
   try {
     const before = await prisma.tuitionSession.findUniqueOrThrow({ where: { id: sessionId }, select: { status: true, date: true } });
-    if (d.date !== toISODate(before.date) && !weekend(d.date) && d.status !== "HOLIDAY" && d.status !== "CANCELLED") return fail(weekendMessage);
+    const changed = d.date !== toISODate(before.date) || d.status !== before.status;
+    if (changed && !dayAllowed(d.date, d.status)) return fail(weekendMessage, { date: weekendMessage });
     const subjects = await sessionSubjects(formData);
     await prisma.tuitionSession.update({
       where: { id: sessionId },

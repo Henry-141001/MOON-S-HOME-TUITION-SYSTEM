@@ -7,19 +7,28 @@ import { monthBounds, formatLongDate, parseISODate } from "@/lib/dates";
 import type { MonthFees } from "@/lib/fees";
 import { saveFeeDay } from "@/app/admin/_actions/fees";
 
-export function FeeDayEditor({ month, row }: { month: string; row: MonthFees["rows"][number] }) {
-  const days = [];
+export function FeeDayEditor({
+  month,
+  row,
+  replacementDates = [],
+}: {
+  month: string;
+  row: MonthFees["rows"][number];
+  /** Weekdays this month that have a Kelas Ganti. */
+  replacementDates?: string[];
+}) {
+  const days: string[] = [];
   const end = Number(monthBounds(month).end.slice(-2));
   for (let n = 1; n <= end; n++) {
     const date = month + "-" + String(n).padStart(2, "0");
-    if ([0, 6].includes(parseISODate(date).getUTCDay())) days.push(date);
+    if ([0, 6].includes(parseISODate(date).getUTCDay()) || replacementDates.includes(date)) days.push(date);
   }
   const [selected, select] = useState("");
   const date = days.includes(selected) ? selected : days.find(d => row.days.some(r => r.date === d)) ?? days[0];
   const record = row.days.find(d => d.date === date);
   return <Modal trigger="Edit mengikut hari" title={row.name} triggerSize="sm">
     <label className="block">Tarikh kelas<Select value={date} onChange={e => select(e.target.value)}>
-      {days.map(d => <option key={d} value={d}>{formatLongDate(d)}</option>)}
+      {days.map(d => <option key={d} value={d}>{formatLongDate(d)}{replacementDates.includes(d) ? " (Kelas Ganti)" : ""}</option>)}
     </Select></label>
     <p className="my-3 text-sm text-muted">{record?.manual ? "Pelarasan manual" : "Kiraan daripada rekod kehadiran dan jadual kelas"}</p>
     <ActionForm key={date} action={saveFeeDay.bind(null, row.studentId, month, date)}>

@@ -1,8 +1,9 @@
 import { todayISO } from "@/lib/dates";
 import { sendTodayClassReminders } from "@/lib/notifications";
 
-// GET /api/cron/kelas-hari-ini — run by Vercel Cron every Saturday and Sunday morning.
-// Sends "Ada kelas hari ini" to parents whose child has a class today (in the app and on the phone).
+// GET /api/cron/kelas-hari-ini — run by Vercel Cron every morning (7am Malaysia time).
+// Sends "Ada kelas hari ini" to parents whose child has a class today (in the app and on the phone);
+// on days with no class (e.g. most weekdays) it sends nothing.
 // Each parent gets it at most once per day, so an extra call never sends duplicates.
 export const dynamic = "force-dynamic";
 

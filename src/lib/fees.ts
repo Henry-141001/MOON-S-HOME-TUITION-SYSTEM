@@ -18,7 +18,7 @@ export type FeeSummary = Record<PaymentStatusValue, { amount: number; students: 
 export async function monthFees(month: string) {
   const { start, end } = monthBounds(month);
   const range = { gte: parseISODate(start), lte: parseISODate(end) };
-  const [rate, students] = await Promise.all([
+  const [rate, students, replacements] = await Promise.all([
     feeRateForMonth(month),
     prisma.student.findMany({
       where: { OR: [{ isActive: true }, { attendance: { some: { date: range } } },
@@ -28,7 +28,12 @@ export async function monthFees(month: string) {
         attendance: { where: { date: range }, select: { date: true, status: true, feeMinutes: true, feeClasses: true } },
         feeDays: { where: { date: range } }, feePayments: { where: { month } } },
     }),
+    // Weekdays with a Kelas Ganti also count as class days (for "Edit mengikut hari").
+    prisma.tuitionSession.findMany({ where: { date: range, status: "REPLACEMENT" }, select: { date: true }, distinct: ["date"] }),
   ]);
+  const replacementDates = replacements
+    .map((r) => r.date.toISOString().slice(0, 10))
+    .filter((d) => ![0, 6].includes(parseISODate(d).getUTCDay()));
   const rows = students.map((student) => {
     const days = new Map<string, FeeDay>();
     for (const record of student.attendance) {
@@ -64,7 +69,7 @@ export async function monthFees(month: string) {
     summary[r.status].amount = round2(summary[r.status].amount + r.amount - r.owedSincePaid);
     if (r.owedSincePaid > 0) summary.UNPAID.amount = round2(summary.UNPAID.amount + r.owedSincePaid);
   }
-  return { month, ratePerClass: rate.ratePerClass, rateFrom: rate.effectiveMonth, rows, summary };
+  return { month, ratePerClass: rate.ratePerClass, rateFrom: rate.effectiveMonth, rows, summary, replacementDates };
 }
 
 export type MonthFees = Awaited<ReturnType<typeof monthFees>>;

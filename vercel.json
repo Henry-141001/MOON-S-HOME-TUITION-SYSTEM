@@ -2,6 +2,6 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "regions": ["sin1"],
   "crons": [
-    { "path": "/api/cron/kelas-hari-ini", "schedule": "0 23 * * 5,6" }
+    { "path": "/api/cron/kelas-hari-ini", "schedule": "0 23 * * *" }
   ]
 }

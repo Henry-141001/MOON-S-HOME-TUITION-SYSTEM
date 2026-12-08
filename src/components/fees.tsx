@@ -69,7 +69,7 @@ export function FeeTable({ fees }: { fees: MonthFees }) {
               )}
             </td>
             <td className={td}>
-              <FeeDayEditor month={fees.month} row={r} />
+              <FeeDayEditor month={fees.month} row={r} replacementDates={fees.replacementDates} />
               <FeeStatusSelect
                 action={setFeeStatus.bind(null, r.studentId, fees.month)}
                 status={r.status}

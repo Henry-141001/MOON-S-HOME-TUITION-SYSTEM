@@ -35,7 +35,15 @@ try {
   assert.equal(records[1].feeMinutes,null);
   await db.exec('UPDATE tuition_sessions SET "endTime"=\'17:00\' WHERE id=\'u\'; UPDATE attendance SET note=\'semak\' WHERE id=\'att\'');
   assert.equal((await db.query('SELECT "feeMinutes" FROM attendance WHERE id=\'att\'')).rows[0].feeMinutes,120);
-  await assert.rejects(db.exec("INSERT INTO fee_days VALUES('s','2026-12-07',1,1,NULL)"));
+  // A Kelas Ganti may be on a weekday: attendance there is charged by its hours (Mon 7 Dec, 1.5 h).
+  await db.exec(`
+    INSERT INTO tuition_sessions(id,date,"startTime","endTime",title,status) VALUES ('g','2026-12-07','09:00','10:30','Ganti','REPLACEMENT');
+    INSERT INTO tuition_session_subjects VALUES('g','math');
+    UPDATE attendance SET status='ABSENT' WHERE id='weekday';
+    UPDATE attendance SET status='PRESENT' WHERE id='weekday';
+  `);
+  assert.equal((await db.query('SELECT "feeMinutes" FROM attendance WHERE id=\'weekday\'')).rows[0].feeMinutes, 90);
+  await db.exec("UPDATE attendance SET status='ABSENT' WHERE id='weekday'; DELETE FROM tuition_sessions WHERE id='g'");
   const admin = randomUUID(), parent = randomUUID();
   for (const [role, token, column, id] of [["ADMIN",admin,"adminId","a"],["PARENT",parent,"parentId","p"]]) {
     await db.query(`INSERT INTO sessions(id,"tokenHash",role,"${column}","expiresAt") VALUES ($1,$2,$3,$4,now()+interval '1 day')`, [role,createHash("sha256").update(token).digest("hex"),role,id]);
